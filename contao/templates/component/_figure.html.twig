@@ -1,0 +1,78 @@
+{#
+    Vollständige Kopie von @Contao/component/_figure.html.twig (Core-Datei),
+    NICHT per {% extends %} - andere Core-Templates (z.B. gallery.html.twig)
+    binden dieses Template per {% use %} als Trait ein, und Twig verbietet
+    {% extends %} in einem Template, das als Trait verwendet wird ("cannot
+    be used as a trait"). Änderungen gegenüber dem Original, beide im Block
+    media_link:
+
+    1. Ein verstecktes .glightbox-desc-Element als Kind des Links. Die
+       GLightbox-Fork-JS liest die Lightbox-Beschreibung bereits automatisch
+       aus einem solchen Kindelement (siehe glightbox.js,
+       SlideConfigParser.parseConfig) - ohne diesen Zusatz kommt der
+       Bild-Untertitel nie im Lightbox-Popup an, weil das sichtbare
+       <figcaption> im Original ein Geschwister-, kein Kindelement des <a>
+       ist.
+
+    2. Titel-Attribut und .glightbox-desc respektieren zusätzlich
+       figure.options.lightbox_show_title / lightbox_show_caption (per ??,
+       nicht |default() - |default() würde auch ein bewusst gesetztes
+       false als "leer" behandeln und durch true ersetzen; Default true
+       gilt nur, wenn der Wert wirklich nicht gesetzt/null ist). Das
+       Galerie-Element setzt diese pro Galerie über FigureBuilder::setOptions()
+       (siehe Jovibarba\ContaoGalleryCaption\Controller\ContentElement\GalleryController,
+       Felder lightboxShowTitle/lightboxShowCaption); andere Verwender dieses
+       Partials (z.B. das einzelne "image"-Element) setzen sie nicht und
+       erhalten dadurch unverändert das bisherige Verhalten.
+
+    Ausgeliefert als Bundle-Template unter contao/templates/component/ statt
+    im Projekt-Root templates/ - Contao registriert Bundle-eigene
+    contao/templates-Verzeichnisse automatisch in derselben
+    Override-Hierarchie (siehe ContaoFilesystemLoader), ein Projekt-Root-
+    Override würde diese Version aber immer verdrängen.
+
+    Bei einem Contao-Core-Update muss diese Kopie mit dem Original
+    abgeglichen werden (vendor/contao/core-bundle/contao/templates/twig/component/_figure.html.twig).
+#}
+
+{% use '@Contao/component/_picture.html.twig' %}
+
+{% block figure_component %}
+    {% set figure_attributes = attrs()
+        .mergeWith(figure.options.attr|default)
+        .mergeWith(figure_attributes|default)
+    %}
+    <figure{{ figure_attributes }}>
+        {% if not figure.linkHref|default %}
+            {# Media #}
+            {% block media %}
+                {{ block('picture_component') }}
+            {% endblock %}
+        {% else %}
+            {# Media wrapped with link #}
+            {% block media_link %}
+                {% set link_attributes = attrs(figure.linkAttributes(true)|default)
+                    .setIfExists('title', figure.hasLightbox and figure.hasMetadata and (figure.options.lightbox_show_title ?? true) ? figure.metadata.title : null)
+                    .mergeWith(figure.options.link_attr|default)
+                    .mergeWith(link_attributes|default)
+                %}
+                <a{{ link_attributes }}>{{ block('media') }}{% if figure.hasLightbox and figure.metadata and figure.metadata.caption and (figure.options.lightbox_show_caption ?? true) %}<div class="glightbox-desc" hidden>{{ figure.metadata.caption|sanitize_html('contao')|insert_tag_raw }}</div>{% endif %}</a>
+            {% endblock %}
+        {% endif %}
+
+        {# Caption #}
+        {% block caption %}
+            {% if figure.metadata and figure.metadata.caption %}
+                {% set caption_attributes = attrs()
+                    .mergeWith(figure.options.caption_attr|default)
+                    .mergeWith(caption_attributes|default)
+                %}
+                <figcaption{{ caption_attributes }}>
+                    {%- block caption_inner -%}
+                        {{- figure.metadata.caption|sanitize_html('contao')|insert_tag_raw -}}
+                    {%- endblock -%}
+                </figcaption>
+            {% endif %}
+        {% endblock %}
+    </figure>
+{% endblock %}

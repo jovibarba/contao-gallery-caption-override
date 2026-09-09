@@ -1,0 +1,19 @@
+{
+    "name": "jovibarba/contao-gallery-caption-override",
+    "type": "contao-bundle",
+    "description": "Per-image caption override for Contao's gallery content element, with per-gallery GLightbox title/caption toggles.",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.1",
+        "contao/core-bundle": "^5.6",
+        "inspiredminds/contao-glightbox": "dev-backend-config"
+    },
+    "autoload": {
+        "psr-4": {
+            "Jovibarba\\ContaoGalleryCaption\\": "src/"
+        }
+    },
+    "extra": {
+        "contao-manager-plugin": "Jovibarba\\ContaoGalleryCaption\\ContaoManager\\Plugin"
+    }
+}

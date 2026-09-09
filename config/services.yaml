@@ -1,0 +1,11 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    Jovibarba\ContaoGalleryCaption\:
+        resource: '../src/*'
+        exclude:
+            - '../src/ContaoGalleryCaptionOverrideBundle.php'
+            - '../src/ContaoManager/'
+            - '../src/DependencyInjection/'
