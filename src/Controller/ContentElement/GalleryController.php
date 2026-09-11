@@ -20,16 +20,19 @@ use Contao\CoreBundle\Pagination\PaginationConfig;
 use Contao\CoreBundle\Pagination\PaginationFactoryInterface;
 use Contao\CoreBundle\Twig\FragmentTemplate;
 use Contao\FrontendUser;
+use Jovibarba\ContaoGalleryCaption\MetadataOverrides;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Replaces the core "gallery" content element so that each image's caption
- * can be overridden per use (field multiSRCCaptions, a JSON map of file
- * UUID => caption text) instead of always falling back to the file's global
- * metadata in tl_files. Everything else matches the core implementation.
+ * Replaces the core "gallery" content element so that each image's caption,
+ * alt text and title can be overridden per use (field multiSRCCaptions, a
+ * JSON map of file UUID => {caption, alt, title}) instead of always falling
+ * back to the file's global metadata in tl_files. Applied only when the
+ * element's own galleryOverwriteMeta checkbox is on. Everything else matches the
+ * core implementation.
  */
 #[AsContentElement('gallery', category: 'media', priority: 10)]
 class GalleryController extends AbstractContentElementController
@@ -64,8 +67,7 @@ class GalleryController extends AbstractContentElementController
 
         $template->set('limit', $model->numberOfItems > 0 && $randomize ? $model->numberOfItems : null);
 
-        $captionOverrides = json_decode((string) ($model->multiSRCCaptions ?: ''), true);
-        $captionOverrides = \is_array($captionOverrides) ? $captionOverrides : [];
+        $metadataOverrides = $model->galleryOverwriteMeta ? MetadataOverrides::decode($model->multiSRCCaptions) : [];
 
         $figureBuilder = $this->studio
             ->createFigureBuilder()
@@ -87,15 +89,30 @@ class GalleryController extends AbstractContentElementController
 
         // The builder is reused for every image, so the override must be set
         // (or explicitly cleared) on every iteration - otherwise one image's
-        // caption would leak into the next image that has no override.
+        // overrides would leak into the next image that has none. Only keys
+        // actually present in the override get merged over the file's own
+        // metadata (see Metadata::with()/FigureBuilder), so e.g. a caption
+        // override with no alt override leaves that image's alt text as-is.
         $imageList = array_filter(array_map(
-            function (FilesystemItem $filesystemItem) use ($figureBuilder, $captionOverrides): Figure|null {
+            function (FilesystemItem $filesystemItem) use ($figureBuilder, $metadataOverrides): Figure|null {
                 $uuid = strtolower((string) $filesystemItem->getUuid());
-                $caption = $captionOverrides[$uuid] ?? null;
+                $fields = $metadataOverrides[$uuid] ?? [];
 
-                $figureBuilder->setOverwriteMetadata(
-                    \is_string($caption) && '' !== $caption ? new Metadata([Metadata::VALUE_CAPTION => $caption]) : null,
-                );
+                $values = [];
+
+                if (isset($fields['caption'])) {
+                    $values[Metadata::VALUE_CAPTION] = $fields['caption'];
+                }
+
+                if (isset($fields['alt'])) {
+                    $values[Metadata::VALUE_ALT] = $fields['alt'];
+                }
+
+                if (isset($fields['title'])) {
+                    $values[Metadata::VALUE_TITLE] = $fields['title'];
+                }
+
+                $figureBuilder->setOverwriteMetadata($values ? new Metadata($values) : null);
 
                 return $figureBuilder
                     ->fromStorage($this->filesStorage, $filesystemItem->getPath())

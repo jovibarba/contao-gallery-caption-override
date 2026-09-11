@@ -1,34 +1,36 @@
 # contao-gallery-caption-override
 
-Contao 5 bundle that adds per-image caption overrides to the `gallery` content
-element, a per-gallery toggle for showing the title/caption in the GLightbox
-popup, and a collapsible, wider caption editor in the backend.
+Contao 5 bundle that adds per-image caption, alt text and title overrides to
+the `gallery` content element, a global toggle for whether these overrides
+replace the file manager's metadata, a per-gallery toggle for showing the
+title/caption in the GLightbox popup, and a collapsible, wider editor for all
+of the above in the backend.
 
 ## Requirements
 
 - Contao `^5.6`
-- `inspiredminds/contao-glightbox` (`dev-backend-config`, hard dependency)
+- `inspiredminds/contao-glightbox` `^1.0`
 
 ## Installation
 
-Add the VCS repositories for this package and its GLightbox dependency to
-your project's `composer.json`, then require the package:
-
-```json
-{
-    "repositories": [
-        {
-            "type": "vcs",
-            "url": "https://github.com/jovibarba/contao-gallery-caption-override"
-        },
-        {
-            "type": "vcs",
-            "url": "https://github.com/Jovibarba/contao-glightbox"
-        }
-    ]
-}
-```
-
 ```bash
-composer require jovibarba/contao-gallery-caption-override:dev-main
+composer require jovibarba/contao-gallery-caption-override
 ```
+
+Then run `contao:migrate` to add the new database columns.
+
+## Usage
+
+On any `gallery` content element, the "Quellen" section now has:
+
+- **Metadaten der Dateiverwaltung überschreiben** — a checkbox that, when
+  checked (default), applies the per-image overrides below instead of the
+  file manager's metadata. When unchecked, the file manager's metadata is
+  used unchanged, even if the fields below are filled in.
+- A caption, alt text and title field under each selected image's thumbnail,
+  editable directly without leaving the content element. Leaving a field
+  empty falls back to that file's own metadata for that value.
+
+The "Bildeinstellungen" section additionally has two checkboxes to show or
+hide the title and caption specifically in the GLightbox popup, independent
+of whether they're shown under the thumbnail in the grid.

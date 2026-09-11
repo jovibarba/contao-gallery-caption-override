@@ -3,9 +3,10 @@
 declare(strict_types=1);
 
 /*
- * Ermöglicht es, im Galerie-Content-Element (tl_content, Typ "gallery") den
- * Untertitel (Caption) einzelner Bilder direkt am Element zu überschreiben,
- * ohne die globalen Metadaten der Datei in der Dateiverwaltung zu ändern.
+ * Ermöglicht es, im Galerie-Content-Element (tl_content, Typ "gallery")
+ * Untertitel, Alt-Text und Titel einzelner Bilder direkt am Element zu
+ * überschreiben, ohne die globalen Metadaten der Datei in der
+ * Dateiverwaltung zu ändern.
  * Siehe Jovibarba\ContaoGalleryCaption\Controller\ContentElement\GalleryController,
  * der diese Overrides beim Rendern anwendet, und
  * Jovibarba\ContaoGalleryCaption\Widget\GalleryFileTree, das die
@@ -21,11 +22,15 @@ use Jovibarba\ContaoGalleryCaption\Widget\GalleryFileTree;
 $GLOBALS['BE_FFL']['galleryFileTree'] = GalleryFileTree::class;
 $GLOBALS['BE_FFL']['galleryCaptionsStore'] = GalleryCaptionsStore::class;
 
-// Unsichtbares Speicherfeld für die Caption-Overrides (JSON, {uuid: text}).
-// Ohne eigenes POST-Feld würde Contao dieses DCA-Feld beim Speichern gar
-// nicht erst verarbeiten, deshalb rendert GalleryCaptionsStore trotzdem ein
+// Unsichtbares Speicherfeld für die Metadaten-Overrides (JSON,
+// {uuid: {caption, alt, title}} - jeder der drei Schlüssel optional). Ohne
+// eigenes POST-Feld würde Contao dieses DCA-Feld beim Speichern gar nicht
+// erst verarbeiten, deshalb rendert GalleryCaptionsStore trotzdem ein
 // (leeres) Hidden-Feld - die eigentlichen Werte kommen aus dem separaten
 // POST-Array "gallery_caption_override", das GalleryFileTree injiziert.
+// Ältere, vor Alt/Titel-Unterstützung gespeicherte Einträge sind ein reiner
+// Caption-String statt eines Arrays - Jovibarba\ContaoGalleryCaption\MetadataOverrides::decode()
+// liest dieses alte Format weiterhin.
 $GLOBALS['TL_DCA']['tl_content']['fields']['multiSRCCaptions'] = [
     'label' => ['', ''],
     'inputType' => 'galleryCaptionsStore',
@@ -33,31 +38,51 @@ $GLOBALS['TL_DCA']['tl_content']['fields']['multiSRCCaptions'] = [
     'sql' => 'text NULL',
     'save_callback' => [
         static function (): string {
-            $captions = Input::post('gallery_caption_override');
+            $overrides = Input::post('gallery_caption_override');
 
-            if (!\is_array($captions)) {
+            if (!\is_array($overrides)) {
                 return '';
             }
 
             $result = [];
 
-            foreach ($captions as $uuid => $caption) {
-                if (!\is_string($uuid) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $uuid)) {
+            foreach ($overrides as $uuid => $fields) {
+                if (!\is_string($uuid) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $uuid) || !\is_array($fields)) {
                     continue;
                 }
 
-                $caption = trim((string) $caption);
+                $entry = [];
 
-                if ('' === $caption) {
-                    continue;
+                foreach (['caption', 'alt', 'title'] as $key) {
+                    $value = trim((string) ($fields[$key] ?? ''));
+
+                    if ('' !== $value) {
+                        $entry[$key] = $value;
+                    }
                 }
 
-                $result[strtolower($uuid)] = $caption;
+                if ($entry) {
+                    $result[strtolower($uuid)] = $entry;
+                }
             }
 
             return $result ? json_encode($result) : '';
         },
     ],
+];
+
+// Globaler Schalter pro Galerie-Element: nur wenn er aktiv ist, wendet
+// GalleryController die oben gespeicherten Overrides überhaupt an - sonst
+// gelten unverändert die Metadaten aus der Dateiverwaltung, auch wenn in den
+// Bildfeldern bereits Text steht (der bleibt gespeichert, wirkt sich nur
+// nicht aus). Default true: bestehende Galerien mit bereits gepflegten
+// Caption-Overrides verhalten sich dadurch unverändert weiter wie vor
+// Einführung dieses Schalters.
+$GLOBALS['TL_DCA']['tl_content']['fields']['galleryOverwriteMeta'] = [
+    'label' => ['Metadaten der Dateiverwaltung überschreiben', 'Verwendet die unten pro Bild eingetragenen Overrides für Untertitel, Alt-Text und Titel anstelle der Metadaten aus der Dateiverwaltung.'],
+    'inputType' => 'checkbox',
+    'eval' => ['tl_class' => 'clr'],
+    'sql' => ['type' => 'boolean', 'default' => true],
 ];
 
 // Nur beim Galerie-Element auf das eigene Widget umschalten, das die
@@ -107,6 +132,7 @@ $GLOBALS['TL_DCA']['tl_content']['fields']['lightboxShowCaption'] = [
 // eingeklappte Sektion.
 PaletteManipulator::create()
     ->addField('multiSRCCaptions', 'multiSRC', PaletteManipulator::POSITION_BEFORE)
+    ->addField('galleryOverwriteMeta', 'multiSRC', PaletteManipulator::POSITION_BEFORE)
     ->addLegend('lightbox_content_legend', 'image_legend', PaletteManipulator::POSITION_AFTER, true)
     ->addField(['lightboxShowTitle', 'lightboxShowCaption'], 'lightbox_content_legend', PaletteManipulator::POSITION_APPEND)
     ->applyToPalette('gallery', 'tl_content')

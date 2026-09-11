@@ -9,17 +9,27 @@ use Contao\FilesModel;
 use Contao\FileTree;
 use Contao\Input;
 use Contao\StringUtil;
+use Jovibarba\ContaoGalleryCaption\MetadataOverrides;
 
 /**
  * Same as the core file tree widget, but used only for the gallery content
- * element's multiSRC field: injects one caption-override textarea per
- * selected image directly into the existing thumbnail preview list, so
- * editors don't have to leave the content element to change a caption for
- * this one gallery. The actual values are saved via the sibling
- * multiSRCCaptions field/widget, keyed by file UUID.
+ * element's multiSRC field: injects one set of override textareas
+ * (caption, alt, title) per selected image directly into the existing
+ * thumbnail preview list, so editors don't have to leave the content
+ * element to change these for this one gallery. The actual values are
+ * saved via the sibling multiSRCCaptions field/widget, keyed by file UUID.
  */
 class GalleryFileTree extends FileTree
 {
+    /**
+     * @var array<string, string>
+     */
+    private const FIELD_PLACEHOLDERS = [
+        'caption' => 'Untertitel für dieses Bild überschreiben',
+        'alt' => 'Alt-Text für dieses Bild überschreiben',
+        'title' => 'Titel für dieses Bild überschreiben',
+    ];
+
     public function generate()
     {
         $html = parent::generate();
@@ -30,29 +40,38 @@ class GalleryFileTree extends FileTree
             return $html;
         }
 
-        $storedOverrides = $this->getStoredCaptionOverrides();
+        $storedOverrides = MetadataOverrides::decode($this->getStoredOverridesJson());
         $postOverrides = Input::post('gallery_caption_override');
+        $postOverrides = \is_array($postOverrides) ? $postOverrides : [];
 
         while ($files->next()) {
             $uuid = strtolower(StringUtil::binToUuid($files->uuid));
-            $value = $storedOverrides[$uuid] ?? '';
+            $values = $storedOverrides[$uuid] ?? [];
 
-            if (\is_array($postOverrides) && isset($postOverrides[$uuid])) {
-                $value = $postOverrides[$uuid];
+            if (isset($postOverrides[$uuid]) && \is_array($postOverrides[$uuid])) {
+                foreach (array_keys(self::FIELD_PLACEHOLDERS) as $key) {
+                    if (isset($postOverrides[$uuid][$key]) && \is_string($postOverrides[$uuid][$key])) {
+                        $values[$key] = $postOverrides[$uuid][$key];
+                    }
+                }
             }
 
-            $textarea = '<textarea class="gallery-caption-override" name="gallery_caption_override['.$uuid.']"'
-                .' placeholder="Untertitel für dieses Bild überschreiben" rows="2"'
-                .' style="display:block;width:100%;margin-top:4px;box-sizing:border-box;font:inherit;">'
-                .StringUtil::specialchars($value)
-                .'</textarea>';
+            $fields = '';
+
+            foreach (self::FIELD_PLACEHOLDERS as $key => $placeholder) {
+                $fields .= '<textarea class="gallery-caption-override" name="gallery_caption_override['.$uuid.']['.$key.']"'
+                    .' placeholder="'.StringUtil::specialchars($placeholder).'" rows="2"'
+                    .' style="display:block;width:100%;margin-top:4px;box-sizing:border-box;font:inherit;">'
+                    .StringUtil::specialchars($values[$key] ?? '')
+                    .'</textarea>';
+            }
 
             // Inserted right before the closing </li> of this specific
             // thumbnail (not right after the opening tag), so it appears
             // below the image rather than above/beside it.
             $html = preg_replace_callback(
                 '/(data-id="'.preg_quote($uuid, '/').'">)(.*?)(<\/li>)/s',
-                static fn (array $matches): string => $matches[1].$matches[2].$textarea.$matches[3],
+                static fn (array $matches): string => $matches[1].$matches[2].$fields.$matches[3],
                 $html,
                 1,
             );
@@ -90,14 +109,11 @@ class GalleryFileTree extends FileTree
      * backend widgets are rendered lazily through a Twig surrogate in Contao
      * 5.7, by which point the (already deprecated) activeRecord property no
      * longer reliably reflects fields added after the widget was built.
-     *
-     * @return array<string, string>
      */
-    private function getStoredCaptionOverrides(): array
+    private function getStoredOverridesJson(): string
     {
         $model = ContentModel::findById($this->currentRecord);
-        $data = json_decode((string) ($model?->multiSRCCaptions ?? ''), true);
 
-        return \is_array($data) ? $data : [];
+        return (string) ($model?->multiSRCCaptions ?? '');
     }
 }
