@@ -29,7 +29,9 @@ On any `gallery` content element, the "Quellen" section now has:
   used unchanged, even if the fields below are filled in.
 - A caption, alt text and title field under each selected image's thumbnail,
   editable directly without leaving the content element. Leaving a field
-  empty falls back to that file's own metadata for that value.
+  empty falls back to that file's own metadata for that value. That existing
+  text is shown in grey inside the empty field, and the "Übernehmen" button
+  copies it into the field so it can be adjusted.
 
 The "Bildeinstellungen" section additionally has two checkboxes to show or
 hide the title and caption specifically in the GLightbox popup, independent
